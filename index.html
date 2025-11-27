@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manutenzione Tecnico</title>
+  <!-- LocalForage per storage avanzato -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+  <!-- PWA Manifest -->
+ <link rel="manifest" href="manifest.json">
+  <!-- Notification Permission -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="icon-192.png">  <meta name="theme-color" content="#27ae60">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+// Registra manifest manualmente se necessario
+if ('serviceWorker' in navigator) {
+  console.log('✅ Service Worker supportato');
+} else {
+  console.warn('⚠️ Service Worker non supportato');
+}
+</script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+      min-height: 100vh;
+      padding: 0;
+    }
+    
+    .header {
+      background: rgba(0,0,0,0.3);
+      color: white;
+      padding: 15px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+    }
+    
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    
+    .user-badge {
+      background: rgba(255,255,255,0.2);
+      padding: 8px 15px;
+      border-radius: 20px;
+      font-size: 0.9em;
+    }
+    
+    .sync-status {
+      background: rgba(255,255,255,0.2);
+      padding: 8px 15px;
+      border-radius: 20px;
+      font-size: 0.85em;
+    }
+    
+    .sync-status.pending {
+      background: rgba(243, 156, 18, 0.3);
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    
+    .container {
+      padding: 15px;
+    }
+    
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    
+    .stat-card {
+      background: white;
+      border-radius: 15px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    
+    .stat-number {
+      font-size: 2.5em;
+      font-weight: bold;
+      color: #27ae60;
+      margin-bottom: 5px;
+    }
+    
+    .stat-label {
+      font-size: 0.9em;
+      color: #7f8c8d;
+    }
+    
+    .machine-card {
+      background: white;
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    
+    .machine-card.urgente {
+      border-left: 5px solid #e74c3c;
+    }
+    
+    .machine-card.warning {
+      border-left: 5px solid #f39c12;
+    }
+    
+    .machine-name {
+      font-size: 1.2em;
+      font-weight: bold;
+      color: #2c3e50;
+      margin-bottom: 10px;
+    }
+    
+    .machine-info {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 15px 0;
+      font-size: 0.9em;
+    }
+    
+    .info-item {
+      background: #f8f9fa;
+      padding: 8px;
+      border-radius: 8px;
+    }
+    
+    .info-label {
+      font-size: 0.8em;
+      color: #7f8c8d;
+      margin-bottom: 3px;
+    }
+    
+    .info-value {
+      font-weight: bold;
+      color: #2c3e50;
+    }
+    
+    .status-badge {
+      display: inline-block;
+      padding: 8px 15px;
+      border-radius: 20px;
+      font-size: 0.9em;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+    
+    .status-urgente {
+      background: #e74c3c;
+      color: white;
+    }
+    
+    .status-warning {
+      background: #f39c12;
+      color: white;
+    }
+    
+    .btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.1em;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.2s;
+      margin-top: 10px;
+    }
+    
+    .btn:active {
+      transform: scale(0.95);
+    }
+    
+    .btn-success {
+      background: linear-gradient(135deg, #27ae60, #229954);
+      color: white;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, #3498db, #2980b9);
+      color: white;
+    }
+    
+    .btn-warning {
+      background: linear-gradient(135deg, #f39c12, #e67e22);
+      color: white;
+    }
+    
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.8);
+      z-index: 1000;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    
+    .modal-content {
+      background: white;
+      border-radius: 20px;
+      padding: 25px;
+      max-width: 500px;
+      margin: 20px auto;
+    }
+    
+    .modal-title {
+      font-size: 1.4em;
+      font-weight: bold;
+      color: #2c3e50;
+      margin-bottom: 20px;
+    }
+    
+    .form-group {
+      margin-bottom: 15px;
+    }
+    
+    label {
+      display: block;
+      font-weight: bold;
+      color: #2c3e50;
+      margin-bottom: 8px;
+      font-size: 0.95em;
+    }
+    
+    input, select, textarea {
+      width: 100%;
+      padding: 12px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      font-size: 1em;
+      font-family: inherit;
+    }
+    
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+    
+    .checklist {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 10px;
+      margin: 15px 0;
+    }
+    
+    .checklist-item {
+      display: flex;
+      align-items: center;
+      padding: 12px;
+      background: white;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    
+    .checklist-item input[type="checkbox"] {
+      width: auto;
+      margin-right: 12px;
+      transform: scale(1.5);
+    }
+    
+    .filter-bar {
+      background: white;
+      border-radius: 15px;
+      padding: 15px;
+      margin-bottom: 15px;
+    }
+    
+    .filter-bar select {
+      margin-top: 5px;
+    }
+    
+    .no-data {
+      text-align: center;
+      padding: 40px 20px;
+      color: white;
+      font-size: 1.1em;
+    }
+    
+    .fab {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #e74c3c, #c0392b);
+      color: white;
+      border: none;
+      font-size: 1.5em;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+      z-index: 99;
+      cursor: pointer;
+    }
+    
+    .fab:active {
+      transform: scale(0.9);
+    }
+    
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: white;
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 0;
+      box-shadow: 0 -4px 15px rgba(0,0,0,0.1);
+    }
+    
+    .nav-item {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      color: #7f8c8d;
+      cursor: pointer;
+      transition: color 0.3s;
+    }
+    
+    .nav-item.active {
+      color: #27ae60;
+    }
+    
+    .nav-item .icon {
+      font-size: 1.5em;
+      margin-bottom: 3px;
+    }
+    
+    .nav-item .label {
+      font-size: 0.75em;
+    }
+    
+    .section {
+      display: none;
+      padding-bottom: 80px;
+    }
+    
+    .section.active {
+      display: block;
+    }
+.urgent-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      background: #e74c3c;
+      color: white;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      font-size: 0.7em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      animation: pulse-badge 2s infinite;
+    }
+    
+    @keyframes pulse-badge {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+    
+    .notification-banner {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #e74c3c, #c0392b);
+      color: white;
+      padding: 15px 20px;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      z-index: 999;
+      max-width: 90%;
+      animation: slideDown 0.5s;
+    }
+    
+    @keyframes slideDown {
+      from { transform: translateX(-50%) translateY(-100px); opacity: 0; }
+      to { transform: translateX(-50%) translateY(0); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-top">
+      <div class="user-badge">
+        👤 <span id="technicianName">Tecnico</span>
+      </div>
+      <div class="sync-status" id="syncStatus">
+        ✅ Sincronizzato
+      </div>
+      <button onclick="toggleSettings()" style="background: rgba(255,255,255,0.2); border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 1.2em;">
+        ⚙️
+      </button>
+    </div>
+    <div style="font-size: 0.85em; opacity: 0.9;">
+      📅 <span id="currentDate"></span><br>
+      <span id="storageStatus" style="font-size: 0.85em;">💾 Storage: 0 MB</span>
+    </div>
+  </div>
+
+  <!-- Sezione Dashboard -->
+  <div id="dashboardSection" class="section active">
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-number" id="totalMachines">0</div>
+          <div class="stat-label">Macchinari</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="urgentCount">0</div>
+          <div class="stat-label">Urgenti</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="completedToday">0</div>
+          <div class="stat-label">Oggi</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-number" id="pendingSync">0</div>
+          <div class="stat-label">Da Sincr.</div>
+        </div>
+      </div>
+
+      <button class="btn btn-success" onclick="showSection('machines')">
+        📋 Vedi Macchinari
+      </button>
+      <button class="btn btn-primary" onclick="showHistory()">
+        📊 Mie Manutenzioni
+      </button>
+      <button class="btn btn-warning" onclick="syncData()">
+        🔄 Sincronizza Dati
+      </button>
+    </div>
+  </div>
+
+  <!-- Sezione Macchinari -->
+  <div id="machinesSection" class="section">
+    <div class="container">
+      <div class="filter-bar">
+        <label>Filtra Macchinari</label>
+        <select id="filterStatus" onchange="filterMachines()">
+          <option value="all">Tutti</option>
+          <option value="urgent">Solo Urgenti</option>
+          <option value="overdue">Solo Scaduti</option>
+        </select>
+      </div>
+      
+      <div id="machinesList"></div>
+    </div>
+  </div>
+
+  <!-- Sezione Storico -->
+  <div id="historySection" class="section">
+    <div class="container">
+      <h2 style="color: white; margin-bottom: 15px;">📊 Le Mie Manutenzioni</h2>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+ <div class="bottom-nav">
+    <div class="nav-item active" onclick="showSection('dashboard')">
+      <div class="icon" style="position: relative;">
+        🏠
+        <span id="urgentBadge" class="urgent-badge" style="display: none;"></span>
+      </div>
+      <div class="label">Home</div>
+    </div>
+    <div class="nav-item" onclick="showSection('machines')">
+      <div class="icon">⚙️</div>
+      <div class="label">Macchinari</div>
+    </div>
+    <div class="nav-item" onclick="showHistory()">
+      <div class="icon">📊</div>
+      <div class="label">Storico</div>
+    </div>
+    <div class="nav-item" onclick="syncData()">
+      <div class="icon">🔄</div>
+      <div class="label">Sync</div>
+    </div>
+  </div>
+
+  <!-- Modal Manutenzione -->
+  <div id="maintenanceModal" class="modal">
+    <div class="modal-content">
+      <h3 class="modal-title">✅ Completa Manutenzione</h3>
+      
+      <form id="maintenanceForm">
+        <input type="hidden" id="modalMachineId">
+        
+        <div class="form-group">
+          <label>Macchinario</label>
+          <input type="text" id="modalMachineName" readonly style="background: #f8f9fa;">
+        </div>
+        
+        <div class="form-group">
+          <label>Data Manutenzione</label>
+          <input type="date" id="modalDate" required>
+        </div>
+        
+        <div class="form-group">
+          <label>Checklist Operazioni</label>
+          <div id="modalChecklist" class="checklist"></div>
+        </div>
+        
+        <div class="form-group">
+          <label>Ricambi Utilizzati (opzionale)</label>
+          <textarea id="modalParts" placeholder="Es: Cuscinetto SKF 6205, Cinghia HTD 5M"></textarea>
+        </div>
+        
+        <div class="form-group">
+          <label>Note Intervento (opzionale)</label>
+          <textarea id="modalNotes" placeholder="Annotazioni, problemi riscontrati..."></textarea>
+        </div>
+        
+        <button type="submit" class="btn btn-success">💾 Salva Manutenzione</button>
+        <button type="button" class="btn" style="background: #95a5a6; color: white;" onclick="closeModal()">❌ Annulla</button>
+      </form>
+    </div>
+  </div>
+<!-- Modal Impostazioni -->
+  <div id="settingsModal" class="modal">
+    <div class="modal-content">
+      <h3 class="modal-title">⚙️ Impostazioni</h3>
+      
+      <div class="form-group">
+        <label style="display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 15px; background: #f8f9fa; border-radius: 10px; margin-bottom: 15px;">
+          <span>
+            <strong>🔔 Notifiche Manutenzioni Urgenti</strong><br>
+            <small style="color: #7f8c8d;">Ricevi avvisi per manutenzioni in scadenza</small>
+          </span>
+          <input type="checkbox" id="notificationsEnabled" onchange="toggleNotifications()" style="width: auto; transform: scale(1.5);">
+        </label>
+      </div>
+      
+      <div id="notificationSettings" style="display: none;">
+        <div class="form-group">
+          <label>Avvisami quando mancano:</label>
+          <select id="notificationDays" onchange="saveNotificationSettings()">
+            <option value="1">1 giorno</option>
+            <option value="3" selected>3 giorni</option>
+            <option value="5">5 giorni</option>
+            <option value="7">7 giorni</option>
+          </select>
+        </div>
+        
+        <div class="form-group">
+          <label>Orario promemoria quotidiano:</label>
+          <input type="time" id="notificationTime" value="08:00" onchange="saveNotificationSettings()">
+        </div>
+        
+        <div style="background: #e8f4f8; padding: 15px; border-radius: 8px; margin-top: 15px;">
+          <strong>💡 Info:</strong>
+          <ul style="margin: 10px 0 0 20px; line-height: 1.8; font-size: 0.9em;">
+            <li>Riceverai una notifica al giorno per le manutenzioni urgenti</li>
+            <li>Le notifiche vengono inviate anche se l'app è chiusa</li>
+            <li>Puoi disattivarle in qualsiasi momento</li>
+          </ul>
+        </div>
+        
+        <button class="btn btn-primary" onclick="testNotification()" style="width: 100%; margin-top: 15px;">
+          🔔 Testa Notifica
+        </button>
+      </div>
+      
+      <button class="btn" style="background: #95a5a6; color: white; width: 100%; margin-top: 20px;" onclick="closeSettings()">
+        ✖️ Chiudi
+      </button>
+    </div>
+  </div>
+  <script>
+    // ========== VARIABILI GLOBALI ==========
+    let machines = [];
+    let myMaintenances = [];
+    let technicianName = 'Tecnico';
+    let currentFilter = 'all';
+let notificationsEnabled = false;
+    let notificationSettings = {
+      days: 3,
+      time: '08:00'
+    };
+    // ========== INIZIALIZZAZIONE ==========
+    window.addEventListener('DOMContentLoaded', async () => {
+      // Carica nome tecnico
+     // Carica nome tecnico da localForage
+const savedName = await localforage.getItem('technicianName');
+if (savedName) {
+  technicianName = savedName;
+} else {
+  const name = prompt('👤 Inserisci il tuo nome:', 'Mario Rossi');
+  if (name && name.trim()) {
+    technicianName = name.trim();
+    await localforage.setItem('technicianName', technicianName);
+  }
+}
+document.getElementById('technicianName').textContent = technicianName;
+
+      // Carica dati
+      // Carica dati
+await loadData();
+      
+      // Aggiorna data
+      updateCurrentDate();
+      setInterval(updateCurrentDate, 60000);
+      
+     // Render iniziale
+      renderDashboard();
+      renderMachines();
+      await updateStorageIndicator();
+      
+      // Inizializza notifiche
+      await initNotifications();
+    });
+
+    // ========== GESTIONE DATI ==========
+   async function loadData() {
+  try {
+    // Migrazione automatica da localStorage (solo prima volta)
+    await migrateFromLocalStorage();
+    
+    // Carica macchinari da localForage
+    const savedMachines = await localforage.getItem('machines_mobile');
+    if (savedMachines) {
+      machines = savedMachines;
+      console.log(`✅ Caricati ${machines.length} macchinari`);
+    }
+
+    // Carica manutenzioni locali da localForage
+    const savedMaintenances = await localforage.getItem('myMaintenances');
+    if (savedMaintenances) {
+      myMaintenances = savedMaintenances;
+      console.log(`✅ Caricate ${myMaintenances.length} manutenzioni`);
+    }
+  } catch (error) {
+    console.error('❌ Errore caricamento dati:', error);
+    alert('⚠️ Errore caricamento dati. Riavvia l\'app.');
+  }
+}
+
+    async function saveData() {
+  try {
+    await localforage.setItem('machines_mobile', machines);
+    await localforage.setItem('myMaintenances', myMaintenances);
+    console.log('💾 Dati salvati con successo');
+    updateSyncStatus();
+  } catch (error) {
+    console.error('❌ Errore salvataggio:', error);
+    // Fallback a localStorage in caso di errore
+    try {
+      localStorage.setItem('machines_mobile', JSON.stringify(machines));
+      localStorage.setItem('myMaintenances', JSON.stringify(myMaintenances));
+      console.warn('⚠️ Salvato su localStorage come fallback');
+    } catch (e) {
+      alert('❌ ERRORE CRITICO: Impossibile salvare i dati!\n\nSincronizza immediatamente.');
+    }
+  }
+}
+// ========== MIGRAZIONE AUTOMATICA DA localStorage ==========
+async function migrateFromLocalStorage() {
+  console.log('🔍 Controllo migrazione localStorage...');
+  
+  // Controlla se già migrato
+  const alreadyMigrated = await localforage.getItem('_migrated_mobile');
+  if (alreadyMigrated) {
+    console.log('✅ Migrazione già completata');
+    return;
+  }
+  
+  // Verifica se ci sono dati in localStorage da migrare
+  const oldMachines = localStorage.getItem('machines_mobile');
+  const oldMaintenances = localStorage.getItem('myMaintenances');
+  const oldTechName = localStorage.getItem('technicianName');
+  
+  if (!oldMachines && !oldMaintenances && !oldTechName) {
+    console.log('ℹ️ Nessun dato da migrare');
+    await localforage.setItem('_migrated_mobile', true);
+    return;
+  }
+  
+  console.log('🔄 Inizio migrazione dati...');
+  
+  try {
+    // Migra macchinari
+    if (oldMachines) {
+      const machinesData = JSON.parse(oldMachines);
+      await localforage.setItem('machines_mobile', machinesData);
+      console.log(`✅ Migrati ${machinesData.length} macchinari`);
+    }
+    
+    // Migra manutenzioni
+    if (oldMaintenances) {
+      const maintenancesData = JSON.parse(oldMaintenances);
+      await localforage.setItem('myMaintenances', maintenancesData);
+      console.log(`✅ Migrate ${maintenancesData.length} manutenzioni`);
+    }
+    
+    // Migra nome tecnico
+    if (oldTechName) {
+      await localforage.setItem('technicianName', oldTechName);
+      console.log(`✅ Migrato nome tecnico: ${oldTechName}`);
+    }
+    
+    // Segna come migrato
+    await localforage.setItem('_migrated_mobile', true);
+    
+    console.log('✅ Migrazione completata!');
+    
+    // Opzionale: mantieni backup in localStorage
+    // Non cancelliamo localStorage per sicurezza
+    
+  } catch (error) {
+    console.error('❌ Errore migrazione:', error);
+    alert('⚠️ Errore durante la migrazione dati.\nI vecchi dati sono ancora disponibili.');
+  }
+}
+    // ========== CALCOLI ==========
+    function getDaysUntilMaintenance(lastMaintenance, frequency) {
+      const last = new Date(lastMaintenance);
+      const next = new Date(last);
+      next.setDate(next.getDate() + frequency);
+      const today = new Date();
+      return Math.ceil((next - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function updateCurrentDate() {
+      const now = new Date();
+      const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+      document.getElementById('currentDate').textContent = now.toLocaleDateString('it-IT', options);
+    }
+
+    function updateSyncStatus() {
+      const pending = myMaintenances.filter(m => !m.synced).length;
+      const statusDiv = document.getElementById('syncStatus');
+      const badge = document.getElementById('pendingSync');
+      
+      if (pending > 0) {
+        statusDiv.textContent = `⚠️ ${pending} da sincr.`;
+        statusDiv.classList.add('pending');
+        badge.textContent = pending;
+      } else {
+        statusDiv.textContent = '✅ Sincronizzato';
+        statusDiv.classList.remove('pending');
+        badge.textContent = '0';
+      }
+    }
+// ========== MONITORAGGIO STORAGE ==========
+async function updateStorageIndicator() {
+  try {
+    let totalSize = 0;
+    
+    const keys = await localforage.keys();
+    for (const key of keys) {
+      const value = await localforage.getItem(key);
+      const stringValue = JSON.stringify(value);
+      totalSize += (stringValue.length + key.length) * 2;
+    }
+    
+    const sizeMB = (totalSize / (1024 * 1024)).toFixed(2);
+    const statusDiv = document.getElementById('storageStatus');
+    
+    if (statusDiv) {
+      statusDiv.textContent = `💾 Storage: ${sizeMB} MB`;
+      
+      // Cambia colore in base all'uso
+      if (sizeMB < 1) {
+        statusDiv.style.background = 'rgba(46, 204, 113, 0.3)';
+      } else if (sizeMB < 5) {
+        statusDiv.style.background = 'rgba(243, 156, 18, 0.3)';
+      } else {
+        statusDiv.style.background = 'rgba(231, 76, 60, 0.3)';
+      }
+    }
+  } catch (error) {
+    console.error('Errore calcolo storage:', error);
+  }
+}
+
+// Aggiorna storage ogni 30 secondi
+setInterval(() => {
+  if (document.getElementById('storageStatus')) {
+    updateStorageIndicator();
+  }
+}, 30000);
+    // ========== RENDER ==========
+    function renderDashboard() {
+      const urgent = machines.filter(m => {
+        const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+        return days <= 5 && days >= 0;
+      }).length;
+
+      const today = new Date().toDateString();
+      const completedToday = myMaintenances.filter(m => 
+        new Date(m.date).toDateString() === today
+      ).length;
+
+      document.getElementById('totalMachines').textContent = machines.length;
+      document.getElementById('urgentCount').textContent = urgent;
+      document.getElementById('completedToday').textContent = completedToday;
+      
+      updateSyncStatus();
+// Aggiorna badge urgenti
+      updateUrgentBadge();
+    }
+    
+
+    function renderMachines() {
+      let filtered = machines;
+
+      if (currentFilter === 'urgent') {
+        filtered = machines.filter(m => {
+          const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+          return days <= 5 && days >= 0;
+        });
+      } else if (currentFilter === 'overdue') {
+        filtered = machines.filter(m => {
+          const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+          return days < 0;
+        });
+      }
+
+      if (filtered.length === 0) {
+        document.getElementById('machinesList').innerHTML = '<div class="no-data">✅ Nessun macchinario</div>';
+        return;
+      }
+
+      filtered.sort((a, b) => {
+        const daysA = getDaysUntilMaintenance(a.lastMaintenance, a.frequency);
+        const daysB = getDaysUntilMaintenance(b.lastMaintenance, b.frequency);
+        return daysA - daysB;
+      });
+
+      document.getElementById('machinesList').innerHTML = filtered.map(m => {
+        const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+        const urgentClass = days < 0 ? 'urgente' : (days <= 5 ? 'warning' : '');
+        const statusClass = days < 0 ? 'status-urgente' : (days <= 5 ? 'status-warning' : '');
+        const statusText = days < 0 ? `SCADUTO ${Math.abs(days)}g` : `${days} giorni`;
+
+        return `
+          <div class="machine-card ${urgentClass}">
+            <div class="machine-name">${m.name}</div>
+            <span class="status-badge ${statusClass}">${statusText}</span>
+            
+            <div class="machine-info">
+              <div class="info-item">
+                <div class="info-label">Codice</div>
+                <div class="info-value">${m.code}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Tipo</div>
+                <div class="info-value">${m.type}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Reparto</div>
+                <div class="info-value">${m.dept}</div>
+              </div>
+              <div class="info-item">
+                <div class="info-label">Frequenza</div>
+                <div class="info-value">Ogni ${m.frequency}g</div>
+              </div>
+            </div>
+            
+            ${m.notes ? `<div style="background: #fff3cd; padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 0.9em;"><strong>⚠️ Note:</strong> ${m.notes}</div>` : ''}
+            
+            <button class="btn btn-success" onclick="openMaintenanceModal(${m.id})">
+              ✅ Completa Manutenzione
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function filterMachines() {
+      currentFilter = document.getElementById('filterStatus').value;
+      renderMachines();
+    }
+
+    // ========== MODAL MANUTENZIONE ==========
+    function openMaintenanceModal(machineId) {
+      const machine = machines.find(m => m.id === machineId);
+      if (!machine) return;
+
+      document.getElementById('modalMachineId').value = machineId;
+      document.getElementById('modalMachineName').value = machine.name;
+      document.getElementById('modalDate').value = new Date().toISOString().split('T')[0];
+
+      // Checklist
+      const checklistDiv = document.getElementById('modalChecklist');
+      if (machine.checklist && machine.checklist.length > 0) {
+        checklistDiv.innerHTML = machine.checklist.map((item, idx) => `
+          <div class="checklist-item">
+            <input type="checkbox" id="check_${idx}">
+            <label for="check_${idx}" style="margin: 0;">${item}</label>
+          </div>
+        `).join('');
+      } else {
+        checklistDiv.innerHTML = '<p style="color: #7f8c8d; padding: 10px;">Nessuna checklist</p>';
+      }
+
+      document.getElementById('maintenanceModal').style.display = 'block';
+    }
+
+    function closeModal() {
+      document.getElementById('maintenanceModal').style.display = 'none';
+      document.getElementById('maintenanceForm').reset();
+    }
+
+    // ========== SALVATAGGIO MANUTENZIONE ==========
+    document.getElementById('maintenanceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const machineId = parseInt(document.getElementById('modalMachineId').value);
+      const machine = machines.find(m => m.id === machineId);
+
+      // Raccogli checklist
+      const completedTasks = [];
+      if (machine.checklist) {
+        machine.checklist.forEach((item, idx) => {
+          const checkbox = document.getElementById(`check_${idx}`);
+          if (checkbox && checkbox.checked) {
+            completedTasks.push(item);
+          }
+        });
+      }
+
+      const maintenance = {
+        id: Date.now(),
+        machineId: machineId,
+        machineName: machine.name,
+        machineCode: machine.code,
+        date: document.getElementById('modalDate').value,
+        technician: technicianName,
+        completedTasks: completedTasks,
+        parts: document.getElementById('modalParts').value,
+        notes: document.getElementById('modalNotes').value,
+        synced: false,
+        timestamp: new Date().toISOString()
+      };
+
+      // Aggiorna ultima manutenzione
+      machine.lastMaintenance = maintenance.date;
+
+     // Salva
+myMaintenances.push(maintenance);
+await saveData();
+      closeModal();
+      renderDashboard();
+      renderMachines();
+
+      // Feedback
+      alert(`✅ Manutenzione registrata!\n\n${machine.name}\nData: ${new Date(maintenance.date).toLocaleDateString('it-IT')}\n\n⚠️ Ricorda di sincronizzare alla fine del turno!`);
+    });
+
+    // ========== SEZIONI ==========
+    function showSection(sectionName) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById(sectionName + 'Section').classList.add('active');
+
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      const navIndex = sectionName === 'dashboard' ? 0 : (sectionName === 'machines' ? 1 : 2);
+      document.querySelectorAll('.nav-item')[navIndex].classList.add('active');
+    }
+
+    function showHistory() {
+      const historyList = document.getElementById('historyList');
+
+      if (myMaintenances.length === 0) {
+        historyList.innerHTML = '<div class="no-data">📋 Nessuna manutenzione registrata</div>';
+      } else {
+        historyList.innerHTML = myMaintenances
+          .sort((a, b) => new Date(b.date) - new Date(a.date))
+          .map(m => `
+            <div class="machine-card">
+              <div class="machine-name">${m.machineName}</div>
+              <div style="font-size: 0.9em; color: #7f8c8d; margin: 5px 0;">
+                ${m.machineCode} • ${new Date(m.date).toLocaleDateString('it-IT')}
+              </div>
+              ${m.completedTasks && m.completedTasks.length > 0 ? `
+                <div style="background: #e8f8f5; padding: 10px; border-radius: 8px; margin: 10px 0; font-size: 0.9em;">
+                  <strong>✅ Operazioni:</strong> ${m.completedTasks.join(', ')}
+                </div>
+              ` : ''}
+              ${m.parts ? `<div style="font-size: 0.9em; margin: 5px 0;"><strong>🔧 Ricambi:</strong> ${m.parts}</div>` : ''}
+              ${m.notes ? `<div style="font-size: 0.9em; margin: 5px 0;"><strong>📝 Note:</strong> ${m.notes}</div>` : ''}
+              <div style="text-align: right; margin-top: 10px;">
+                ${m.synced ? '<span style="color: #27ae60;">✅ Sincronizzato</span>' : '<span style="color: #f39c12;">⚠️ Da sincronizzare</span>'}
+              </div>
+            </div>
+          `).join('');
+      }
+
+      showSection('history');
+    }
+
+    // ========== SINCRONIZZAZIONE ==========
+    function syncData() {
+      const pending = myMaintenances.filter(m => !m.synced);
+
+      if (pending.length === 0) {
+        alert('✅ Tutti i dati sono già sincronizzati!');
+        return;
+      }
+
+      if (!confirm(`🔄 Sincronizzare ${pending.length} manutenzione/i?\n\nVerrà creato un file da inviare all'amministratore.`)) {
+        return;
+      }
+
+      // Crea file JSON
+      const exportData = {
+        technician: technicianName,
+        exportDate: new Date().toISOString(),
+        maintenances: pending,
+        updatedMachines: machines.filter(m => 
+          pending.some(p => p.machineId === m.id)
+        )
+      };
+
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      const filename = `Manutenzioni_${technicianName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.json`;
+      link.download = filename;
+      link.click();
+
+      // Segna come sincronizzati
+      pending.forEach(m => m.synced = true);
+      saveData();
+      updateSyncStatus();
+      renderDashboard();
+
+      alert(`✅ File esportato!\n\n📁 ${filename}\n\n📧 Invia questo file all'amministratore per completare la sincronizzazione.`);
+    }
+
+    // ========== IMPORT MACCHINARI ==========
+    function importMachines() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      
+      input.onchange = (e) => {
+        const file = e.target.files[0];
+if (!file) return;
+ const reader = new FileReader();
+    reader.onload = async (event) => {
+      try {
+        const data = JSON.parse(event.target.result);
+        
+        if (data.machines && Array.isArray(data.machines)) {
+  machines = data.machines;
+  await saveData();
+  renderDashboard();
+  renderMachines();
+  alert(`✅ Importati ${machines.length} macchinari!`);
+} else {
+  alert('❌ File non valido!');
+}
+      } catch (error) {
+        alert('❌ Errore lettura file: ' + error.message);
+      }
+    };
+    reader.readAsText(file);
+  };
+  
+  input.click();
+}
+
+// Aggiungi bottone import nel dashboard
+setTimeout(() => {
+  const container = document.querySelector('#dashboardSection .container');
+  const importBtn = document.createElement('button');
+  importBtn.className = 'btn btn-primary';
+  importBtn.textContent = '📥 Importa Macchinari';
+  importBtn.onclick = importMachines;
+  container.appendChild(importBtn);
+}, 100);
+// ========== GESTIONE NOTIFICHE ==========
+
+async function initNotifications() {
+  // Carica impostazioni salvate
+  const savedEnabled = await localforage.getItem('notificationsEnabled');
+  const savedSettings = await localforage.getItem('notificationSettings');
+  
+  if (savedEnabled !== null) {
+    notificationsEnabled = savedEnabled;
+    document.getElementById('notificationsEnabled').checked = savedEnabled;
+    document.getElementById('notificationSettings').style.display = savedEnabled ? 'block' : 'none';
+  }
+  
+  if (savedSettings) {
+    notificationSettings = savedSettings;
+    document.getElementById('notificationDays').value = savedSettings.days;
+    document.getElementById('notificationTime').value = savedSettings.time;
+  }
+  
+  // Richiedi permesso se abilitato
+  if (notificationsEnabled && 'Notification' in window) {
+    if (Notification.permission === 'default') {
+      await Notification.requestPermission();
+    }
+  }
+  
+  // Avvia controllo notifiche
+  if (notificationsEnabled) {
+    scheduleNotificationCheck();
+  }
+  
+  // Aggiorna badge urgenti
+  updateUrgentBadge();
+}
+
+async function toggleNotifications() {
+  notificationsEnabled = document.getElementById('notificationsEnabled').checked;
+  
+  if (notificationsEnabled) {
+    // Richiedi permesso
+    if ('Notification' in window) {
+      const permission = await Notification.requestPermission();
+      
+      if (permission === 'granted') {
+        document.getElementById('notificationSettings').style.display = 'block';
+        await localforage.setItem('notificationsEnabled', true);
+        scheduleNotificationCheck();
+        
+        showNotificationBanner('✅ Notifiche attivate! Riceverai promemoria per le manutenzioni urgenti.', 'success');
+      } else {
+        // Permesso negato
+        notificationsEnabled = false;
+        document.getElementById('notificationsEnabled').checked = false;
+        alert('❌ Permesso notifiche negato!\n\nPer ricevere promemoria, devi abilitare le notifiche nelle impostazioni del browser.');
+      }
+    } else {
+      alert('⚠️ Il tuo browser non supporta le notifiche push.');
+      notificationsEnabled = false;
+      document.getElementById('notificationsEnabled').checked = false;
+    }
+  } else {
+    document.getElementById('notificationSettings').style.display = 'none';
+    await localforage.setItem('notificationsEnabled', false);
+    clearNotificationSchedule();
+    showNotificationBanner('🔕 Notifiche disattivate', 'info');
+  }
+}
+
+async function saveNotificationSettings() {
+  notificationSettings = {
+    days: parseInt(document.getElementById('notificationDays').value),
+    time: document.getElementById('notificationTime').value
+  };
+  
+  await localforage.setItem('notificationSettings', notificationSettings);
+  
+  if (notificationsEnabled) {
+    scheduleNotificationCheck();
+    showNotificationBanner('💾 Impostazioni salvate', 'success');
+  }
+}
+
+function scheduleNotificationCheck() {
+  // Cancella schedule precedente
+  clearNotificationSchedule();
+  
+  // Controlla subito
+  checkAndSendNotifications();
+  
+  // Poi controlla ogni ora
+  window.notificationInterval = setInterval(() => {
+    checkAndSendNotifications();
+  }, 3600000); // Ogni ora
+}
+
+function clearNotificationSchedule() {
+  if (window.notificationInterval) {
+    clearInterval(window.notificationInterval);
+    window.notificationInterval = null;
+  }
+}
+
+async function checkAndSendNotifications() {
+  if (!notificationsEnabled || Notification.permission !== 'granted') {
+    return;
+  }
+  
+  // Controlla se è l'orario giusto
+  const now = new Date();
+  const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+  const [targetHour, targetMinute] = notificationSettings.time.split(':');
+  const isRightTime = now.getHours() === parseInt(targetHour) && Math.abs(now.getMinutes() - parseInt(targetMinute)) < 30;
+  
+  if (!isRightTime) {
+    console.log('⏰ Non è ancora ora per le notifiche');
+    return;
+  }
+  
+  // Controlla se già notificato oggi
+  const lastNotification = await localforage.getItem('lastNotificationDate');
+  const today = now.toDateString();
+  
+  if (lastNotification === today) {
+    console.log('✅ Notifica già inviata oggi');
+    return;
+  }
+  
+  // Trova manutenzioni urgenti
+  const urgentMachines = machines.filter(m => {
+    const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+    return days >= 0 && days <= notificationSettings.days;
+  });
+  
+  if (urgentMachines.length > 0) {
+    // Invia notifica
+    const notification = new Notification('⚠️ Manutenzioni Urgenti', {
+      body: `Hai ${urgentMachines.length} manutenzione/i da effettuare entro ${notificationSettings.days} giorni!`,
+      icon: 'icon-192.png',
+      badge: 'icon-192.png',
+      tag: 'maintenance-urgent',
+      requireInteraction: true,
+      vibrate: [200, 100, 200]
+    });
+    
+    notification.onclick = function() {
+      window.focus();
+      showSection('machines');
+      this.close();
+    };
+    
+    // Salva che abbiamo notificato oggi
+    await localforage.setItem('lastNotificationDate', today);
+    
+    console.log(`🔔 Notifica inviata: ${urgentMachines.length} manutenzioni urgenti`);
+  }
+}
+
+function updateUrgentBadge() {
+  const urgentCount = machines.filter(m => {
+    const days = getDaysUntilMaintenance(m.lastMaintenance, m.frequency);
+    return days >= 0 && days <= 5;
+  }).length;
+  
+  const badge = document.getElementById('urgentBadge');
+  if (urgentCount > 0) {
+    badge.textContent = urgentCount;
+    badge.style.display = 'flex';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+function testNotification() {
+  if (Notification.permission !== 'granted') {
+    alert('❌ Le notifiche non sono autorizzate!');
+    return;
+  }
+  
+  const notification = new Notification('🔔 Notifica di Test', {
+    body: 'Le notifiche funzionano correttamente! Riceverai promemoria per le manutenzioni urgenti.',
+    icon: 'icon-192.png',
+    vibrate: [200, 100, 200]
+  });
+  
+  notification.onclick = function() {
+    window.focus();
+    this.close();
+  };
+  
+  showNotificationBanner('✅ Notifica di test inviata!', 'success');
+}
+
+function showNotificationBanner(message, type = 'info') {
+  const banner = document.createElement('div');
+  banner.className = 'notification-banner';
+  
+  const colors = {
+    success: 'linear-gradient(135deg, #27ae60, #229954)',
+    info: 'linear-gradient(135deg, #3498db, #2980b9)',
+    warning: 'linear-gradient(135deg, #f39c12, #e67e22)',
+    error: 'linear-gradient(135deg, #e74c3c, #c0392b)'
+  };
+  
+  banner.style.background = colors[type] || colors.info;
+  banner.textContent = message;
+  
+  document.body.appendChild(banner);
+  
+  setTimeout(() => {
+    banner.style.animation = 'slideDown 0.5s reverse';
+    setTimeout(() => banner.remove(), 500);
+  }, 3000);
+}
+
+function toggleSettings() {
+  document.getElementById('settingsModal').style.display = 'block';
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').style.display = 'none';
+}
+
+// Chiudi modal cliccando fuori
+document.addEventListener('click', (e) => {
+  const modal = document.getElementById('settingsModal');
+  if (e.target === modal) {
+    closeSettings();
+  }
+});
+
+// ========== REGISTRAZIONE SERVICE WORKER ==========
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(registration => {
+        console.log('✅ Service Worker registrato con successo!');
+        console.log('📍 Scope:', registration.scope);
+        
+        // Controlla aggiornamenti
+        registration.addEventListener('updatefound', () => {
+          console.log('🔄 Nuovo Service Worker in download...');
+        });
+      })
+      .catch(error => {
+        console.error('❌ ERRORE Service Worker:', error);
+        alert('⚠️ Impossibile registrare Service Worker.\n\nL\'app potrebbe non funzionare offline.\n\nVerifica che:\n- Il file sw.js esista\n- L\'app sia su HTTPS (non HTTP)');
+      });
+  });
+} else {
+  console.error('❌ Service Worker NON supportato da questo browser');
+  alert('⚠️ Il tuo browser non supporta le app offline.\n\nUsa Chrome o Safari aggiornati.');
+}  </script>
+</body>
+</html>
